@@ -1,4 +1,4 @@
-import json
+﻿import json
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -68,7 +68,7 @@ def main():
     print(f"\n  รวมทั้งหมด {len(all_chunks)} chunks ถูกเก็บเข้า Qdrant แล้ว")
 
     print("\n[4/5] ทดสอบค้นหา...")
-    query = "การดำรงเงินกองทุนของผู้ประกอบธุรกิจฉบับปัจจุบันคือฉบับไหน?"
+    query = "IMF ปรับลดคาดการณ์เศรษฐกิจโลกปี 2569 เหลือเท่าไหร่ และสถานการณ์ราคาทองคำในสัปดาห์นี้เป็นอย่างไร?"
     print(f'  คำถาม: "{query}"\n')
 
     query_vector = embedder.embed_text(query)
