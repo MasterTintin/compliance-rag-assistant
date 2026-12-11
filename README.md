@@ -1,12 +1,14 @@
 # Compliance RAG Assistant
 
-> Enterprise Knowledge Assistant สำหรับค้นหาและตอบคำถามจากเอกสารกำกับดูแล 
+> Enterprise Knowledge Assistant สำหรับค้นหาและตอบคำถามจากประกาศ/กฎเกณฑ์ของ ก.ล.ต.
 > พร้อม citation ที่ตรวจสอบย้อนกลับได้เสมอ — สร้างขึ้นเพื่อจำลองปัญหาจริงที่ compliance
 > officer ในสถาบันการเงินเจอ ไม่ใช่แค่ demo "chat with PDF" ทั่วไป
 
-[![CI](https://github.com/USERNAME/compliance-rag-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/USERNAME/compliance-rag-assistant/actions)
+🔗 **Live Demo:** [thai-sec-compliance-rag-assistant.streamlit.app](https://thai-sec-compliance-rag-assistant.streamlit.app/)
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://thai-sec-compliance-rag-assistant.streamlit.app/)
 
 ---
 
@@ -16,19 +18,23 @@
 การตอบผิดแบบมั่นใจ (hallucination) มีต้นทุนสูงกว่าการตอบว่า "ไม่พบข้อมูล" มาก โปรเจกต์นี้จึงเน้น 3 เรื่องที่
 demo ทั่วไปมักข้าม:
 
-- **Citation ที่ verify ได้จริง** — ทุกคำตอบ trace กลับไปยัง source document + มาตรา/หน้าที่แน่นอน
-- **Evaluation framework** — วัด retrieval precision, faithfulness, citation accuracy แบบ automated ไม่ใช่ eyeball เอา
-- **Production-ready infra** — caching, observability, containerized, load-tested ไม่ใช่แค่ script รันในเครื่อง
+- **Citation ที่ verify ได้จริง** — ทุกคำตอบ trace กลับไปยัง source document + เลขหน้า/ข้อที่แน่นอน
+- **Evaluation framework** — วัด retrieval hit rate, citation correctness และ answer correctness แบบ automated ด้วย LLM-as-a-Judge ไม่ใช่ eyeball เอา
+- **Cloud-deployed Web App** — ใช้งานผ่านหน้าเว็บ Streamlit Cloud ที่เชื่อมต่อกับ Qdrant Cloud จริง พร้อมโหมดค้นหาบริบทโดยไม่เสียเครดิต LLM
 
 รายละเอียดการออกแบบและ trade-off แต่ละจุด: [`docs/architecture.md`](docs/architecture.md)
 
 ## Demo
 
-ระบบรันครบ end-to-end จริงแล้ว (ingestion → retrieval → generation) ทดสอบผ่าน `demo.py` และผ่าน evaluation harness เต็มชุด 30 คำถามแล้ว (ดูผลด้านล่าง)
+ระบบรันครบ end-to-end และ deploy ขึ้น Streamlit Community Cloud เรียบร้อยแล้ว แบ่งออกเป็น 3 แท็บหลัก:
 
-**ตัวอย่าง output จริงจากการรัน `demo.py`:**
+1. **🔍 ค้นหาบริบท** — ค้นหา chunk ที่เกี่ยวข้องจาก Qdrant Cloud พร้อมคะแนนความเหมือน (ไม่ใช้เครดิต API)
+2. **💬 ถาม-ตอบ** — สรุปคำตอบภาษาไทยโดยอ้างอิงเฉพาะบริบทที่ดึงมาได้ พร้อมเลข citation `[1]`, `[2]` ท้ายประโยค
+3. **📊 ผล Evaluation** — แสดงผลเปรียบเทียบ Baseline vs Tuned และเจาะดูข้อที่ยังไม่ผ่านพร้อมเหตุผลจาก Judge
 
-```
+**ตัวอย่าง output จริงจากระบบ:**
+
+```text
 Q: การดำรงเงินกองทุนของผู้ประกอบธุรกิจฉบับปัจจุบันคือฉบับไหน?
 
 A: ประกาศที่ใช้บังคับในปัจจุบันคือ ประกาศคณะกรรมการกำกับหลักทรัพย์และตลาดหลักทรัพย์
@@ -41,16 +47,24 @@ A: ประกาศที่ใช้บังคับในปัจจุ�
    [2] sec_10426_amendment4 หน้า 5 (ข้อ 7)
 ```
 
-*หมายเหตุ: ตอนทดสอบด้วย ground truth set เจอว่าคำถามแรกที่เขียนไว้ตอนต้น (`q001`) เข้าใจผิดว่า
-"การดำรงเงินกองทุน" (กลุ่มประกาศ กธ.) กับ "การคำนวณและการรายงานการคำนวณเงินกองทุน" (กลุ่มประกาศ สธ.)
-เป็นเรื่องเดียวกัน — ทั้งที่จริงเป็นคนละกลุ่มประกาศ ระบบตอบถูกต้องตามคำถามจริง แต่ ground truth
-เขียนผิด จึงแก้ไข ground truth ให้ตรงกับความเป็นจริงแทน เป็นตัวอย่างที่ดีว่าทำไม evaluation
-framework ถึงสำคัญ — มันช่วยจับความเข้าใจผิดได้ แม้จะเป็นความเข้าใจผิดของคนเขียนเองก็ตาม*
+> *หมายเหตุ: ตอนทดสอบด้วย ground truth set เจอว่าคำถามแรกที่เขียนไว้ตอนต้น (`q001`) เข้าใจผิดว่า
+> "การดำรงเงินกองทุน" (กลุ่มประกาศ กธ.) กับ "การคำนวณและการรายงานการคำนวณเงินกองทุน" (กลุ่มประกาศ สธ.)
+> เป็นเรื่องเดียวกัน — ทั้งที่จริงเป็นคนละกลุ่มประกาศ ระบบตอบถูกต้องตามคำถามจริง แต่ ground truth
+> เขียนผิด จึงแก้ไข ground truth ให้ตรงกับความเป็นจริงแทน เป็นตัวอย่างที่ดีว่าทำไม evaluation
+> framework ถึงสำคัญ — มันช่วยจับความเข้าใจผิดได้ แม้จะเป็นความเข้าใจผิดของคนเขียนเองก็ตาม*
 
 ## Architecture
 
-```
-Documents → Ingestion Pipeline → Vector DB (Qdrant) → Retrieval → Generation → API
+```text
+SEC Documents (.pdf / .txt)
+        │
+        ▼
+Ingestion & Semantic Chunking ──▶ BAAI/bge-m3 (1024-dim) ──▶ Qdrant Cloud
+                                                                 │
+User Query ──▶ Streamlit UI ──▶ Vector Search (Top-K) ───────────┘
+                                       │
+                                       ▼
+                        Claude Sonnet (Grounded Generation + Citation)
 ```
 
 ดูรายละเอียดเต็มพร้อม design decisions: [`docs/architecture.md`](docs/architecture.md)
@@ -58,101 +72,77 @@ Documents → Ingestion Pipeline → Vector DB (Qdrant) → Retrieval → Genera
 ## Tech Stack
 
 | ส่วน | เครื่องมือ |
-|---|---|
-| Backend API | FastAPI |
-| Vector DB | Qdrant |
-| Cache | Redis |
-| Embedding | multilingual embedding model (รองรับไทย/อังกฤษ) |
-| LLM | Claude API |
-| Eval | RAGAS-based custom eval harness |
-| Infra | Docker, GitHub Actions CI |
+| --- | --- |
+| Frontend / Web UI | Streamlit (Deployed on Streamlit Community Cloud) |
+| Vector DB | Qdrant Cloud |
+| Embedding Model | `BAAI/bge-m3` (1024 dimensions, รองรับภาษาไทย/อังกฤษ) |
+| LLM & Judge | Anthropic Claude (`claude-sonnet-4-6`) |
+| Evaluation | Custom LLM-as-a-Judge Harness (`src/eval/run_eval.py`) |
+| Data Validation | Pydantic |
 
-## Quickstart
+## Quickstart (รันในเครื่อง)
 
 ```bash
 # 1. Clone repo
-git clone https://github.com/USERNAME/compliance-rag-assistant.git
+git clone https://github.com/MasterTintin/compliance-rag-assistant.git
 cd compliance-rag-assistant
 
-# 2. ตั้งค่า environment variables
+# 2. สร้าง virtual environment และติดตั้ง dependencies
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # macOS / Linux
+pip install -r requirements.txt
+
+# 3. ตั้งค่า environment variables
 cp .env.example .env
-# แก้ .env ใส่ API key ของตัวเอง
+# ใส่ QDRANT_URL, QDRANT_API_KEY และ ANTHROPIC_API_KEY ในไฟล์ .env
 
-# 3. รัน infrastructure (Qdrant + Redis)
-docker compose up -d
+# 4. Ingest เอกสารขึ้น Qdrant Cloud
+python ingest_to_cloud.py
 
-# 4. ติดตั้ง dependencies
-uv sync   # หรือ poetry install
-
-# 5. Ingest เอกสารตัวอย่าง
-uv run python -m src.ingestion.run --source data/sample_docs/
-
-# 6. รัน API
-uv run uvicorn src.api.main:app --reload
-
-# 7. ทดสอบ
-curl -X POST http://localhost:8000/query \
-  -H "Content-Type: application/json" \
-  -d '{"question": "เงินกองทุนขั้นต่ำของธนาคารพาณิชย์คือเท่าไหร่?"}'
+# 5. เปิดหน้าเว็บ Streamlit
+streamlit run app.py
 ```
-
-ดู API docs แบบ interactive ได้ที่ `http://localhost:8000/docs` (FastAPI auto-generated)
 
 ## Project Structure
 
-```
+```text
+├── app.py                   # Streamlit Web Application (3 tabs: Retrieval, QA, Evaluation)
+├── ingest_to_cloud.py       # สคริปต์แปลงข้อความ, สร้าง embedding และอัปโหลดขึ้น Qdrant Cloud
 ├── src/
-│   ├── ingestion/      # แปลงเอกสาร → chunks → vector DB
-│   ├── retrieval/      # hybrid search + re-ranking
-│   ├── generation/      # grounded generation + citation
-│   ├── api/             # FastAPI endpoints
-│   └── eval/             # evaluation harness
-├── tests/               # unit + integration tests
+│   ├── ingestion/           # PDF parser, semantic chunker และ Pydantic schemas
+│   ├── retrieval/           # BAAI/bge-m3 embedder และ Qdrant vector store wrapper
+│   ├── generation/          # Grounded answer generator พร้อมกฎคุม citation และแก้สระลอยภาษาไทย
+│   └── eval/                # Evaluation harness 30 ข้อ (run_eval.py)
+├── data/
+│   ├── extracted_text/      # ข้อความที่สกัดจากประกาศ ก.ล.ต.
+│   ├── eval_set.json        # ชุดคำถามทดสอบ + ground truth 30 ข้อ
+│   └── eval_results.json    # ผลลัพธ์การประเมินล่าสุด
 ├── docs/
-│   └── architecture.md  # design decisions & trade-offs
-├── docker/
-└── data/sample_docs/    # เอกสารตัวอย่างสำหรับทดสอบ
+│   └── architecture.md      # Design decisions & trade-offs
+└── tests/                   # Unit tests
 ```
 
 ## Evaluation Results
 
-รันจริงกับ ground truth set ทั้ง 30 คำถาม (`python -m src.eval.run_eval`) — ผลลัพธ์ล่าสุด:
+เปรียบเทียบผลบนชุดข้อสอบ 30 ข้อ (`src/eval/run_eval.py`) ระหว่างรอบแรก (Baseline) กับรอบล่าสุดหลังปรับจูน `top_k=8` และปรับปรุง prompt:
 
-| Metric | Score |
-|---|---|
-| Retrieval Hit Rate | 29/30 (96.7%) |
-| Citation Correctness | 27/28 (96.4%) |
-| Answer Correctness (Claude-as-judge) | 16/30 (53.3%) |
+| Metric | Baseline (`top_k=5`) | Tuned (`top_k=8`) |
+| --- | --- | --- |
+| Retrieval Hit Rate | 29/30 (96.7%) | **30/30 (100.0%)** |
+| Citation Correctness | 27/28 (96.4%) | **28/28 (100.0%)** |
+| Answer Correctness (Claude-as-Judge) | 16/30 (53.3%) | **25/30 (83.3%)** |
 
-**Finding ที่น่าสนใจ:** Answer Correctness แยกตามความยากของคำถามต่างกันชัดเจนมาก —
+**Finding ที่น่าสนใจ:**
 
-| ความยาก | ผ่าน |
-|---|---|
-| Basic | 8/9 (88.9%) |
-| Intermediate | 2/7 (28.6%) |
-| Advanced | 6/14 (42.9%) |
+- การเพิ่ม `top_k` จาก 5 เป็น 8 และการปรับ system prompt ช่วยให้ **Retrieval Hit Rate และ Citation Correctness แตะ 100%** และดัน **Answer Correctness จาก 53.3% ขึ้นมาที่ 83.3%** (+30.0 percentage points)
+- ข้อที่ยัง `FAIL` อีก 5 ข้อ (เช่น `q008`, `q015`, `q020`, `q023`, `q024`) ส่วนใหญ่เป็นคำถามที่ต้องรวมเงื่อนไขย่อยข้ามหลายมาตรา หรือข้อมูลท้ายประกาศ (เช่น ชื่อ/ตำแหน่งผู้ลงนาม และวันมีผลบังคับใช้เปรียบเทียบกับวันประกาศ) ซึ่งเป็นแนวทางปรับปรุงต่อในอนาคต (เช่น metadata filtering และ parent-document retrieval)
 
-Retrieval และ Citation แม่นเกือบสมบูรณ์ (>96%) แต่ Answer Correctness ร่วงหนักในคำถามที่ออกแบบมา
-ให้ทดสอบ multi-stage deadline, comparative precision และ list completeness — สรุปคือ **ระบบหา context ที่ถูกต้องเจอเกือบทุกครั้ง
-แต่ generation ยังพลาดเวลาต้องรวบรวม/เปรียบเทียบรายละเอียดหลายจุดในคำตอบเดียว** นี่คือจุดที่วางแผน
-ปรับปรุงต่อ (ดู future work ใน `docs/architecture.md`) ไม่ใช่จุดที่มองข้าม
+## Known Limitations & Future Work
 
-รายละเอียดวิธีวัดผล: [`docs/architecture.md#4-evaluation-strategy`](docs/architecture.md)
-
-## Known Limitations
-
-- Answer Correctness อยู่ที่ 53.3% โดยเฉพาะคำถามระดับ advanced ที่ต้องเปรียบเทียบ/รวบรวมตัวเลข
-  หลายจุด (ดู Evaluation Results ด้านบน) — เป็นจุดที่ยังต้องปรับปรุง prompt หรือเพิ่ม
-  re-ranking เพื่อให้ context ที่ส่งเข้า LLM ครบถ้วนกว่านี้
-- ยังไม่รองรับเอกสารภาพสแกนคุณภาพต่ำ (ต้องใช้ OCR pipeline เพิ่ม)
-- ยังไม่มี role-based access control — v1 นี้สมมติว่าผู้ใช้ทุกคนเข้าถึงเอกสารได้เท่ากัน
-- ยังไม่มี FastAPI endpoint ที่ใช้งานจริง (`src/api/` ว่าง) — ตอนนี้ทดสอบผ่าน `demo.py` และ
-  `src/eval/run_eval.py` โดยตรง
-- ดู future work เพิ่มเติมใน [`docs/architecture.md`](docs/architecture.md)
-
-## Status
-
-🚧 อยู่ระหว่างพัฒนา — ดู progress ได้ที่ [Projects board](https://github.com/USERNAME/compliance-rag-assistant/projects/1)
+- **Cross-clause synthesis (5/30 ข้อที่ยังพลาด):** คำถามที่ต้องรวมรายการเงื่อนไขย่อยหลายข้อหรือเปรียบเทียบวันที่ประกาศกับวันมีผลบังคับใช้ยังมีความคลาดเคลื่อนในบางจุด — วางแผนเพิ่ม Hybrid Search (BM25 + Dense) และ Reranker ในเวอร์ชันถัดไป
+- **Thai PDF OCR Artifacts:** ประกาศ ก.ล.ต. บางฉบับมีสระลอย/สระอำแยกตัวจากการสกัด PDF ปัจจุบันแก้ด้วยการ normalize ในระดับ prompt แล้ว แต่อนาคตควรทำ rule-based Thai text cleaner ตั้งแต่ขั้นตอน ingestion
+- **Authentication & Access Control:** ปัจจุบันเปิดเป็น public demo ยังไม่มีระบบสิทธิ์การเข้าถึงเอกสารตามตำแหน่งงาน (RBAC)
 
 ## License
 
@@ -160,5 +150,5 @@ MIT — ดูรายละเอียดใน [LICENSE](LICENSE)
 
 ---
 
-*โปรเจกต์นี้ใช้เอกสารสาธารณะจาก ธปท./ก.ล.ต. เพื่อการศึกษาและทดสอบระบบเท่านั้น
+*โปรเจกต์นี้ใช้เอกสารประกาศสาธารณะจากสำนักงาน ก.ล.ต. เพื่อการศึกษาและทดสอบระบบเท่านั้น
 ไม่ใช่ผลิตภัณฑ์ทางการเงินหรือคำแนะนำทางกฎหมายที่ใช้งานจริง*
