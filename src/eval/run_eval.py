@@ -37,54 +37,62 @@ class EvalResult:
 
 
 def setup_pipeline() -> tuple[LocalSentenceTransformerEmbedder, QdrantVectorStore, ComplianceAnswerGenerator]:
-    """Ingest เอกสาร (อ่าน PDF ใน data/sample_docs ก่อน ถ้าไม่มีให้ fallback ไปอ่าน .txt ใน data/extracted_text)"""
+    """Ingest เอกสารจาก data/extracted_text/*.txt (fallback อัตโนมัติถ้าไม่มี manifest.json)"""
     embedder = LocalSentenceTransformerEmbedder()
     store = QdrantVectorStore()
     store.create_collection_if_not_exists(vector_size=EMBEDDING_DIM)
 
-    with open(MANIFEST_PATH, encoding="utf-8") as f:
-        manifest = json.load(f)
+    manifest_map: dict[str, dict] = {}
+    if MANIFEST_PATH.exists():
+        try:
+            raw_manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw_manifest, list):
+                for entry in raw_manifest:
+                    stem = Path(entry.get("filename", "")).stem
+                    if stem:
+                        manifest_map[stem] = entry
+            elif isinstance(raw_manifest, dict):
+                for key, entry in raw_manifest.items():
+                    if isinstance(entry, dict):
+                        stem = Path(entry.get("filename", key)).stem
+                        manifest_map[stem] = entry
+        except Exception as e:
+            print(f"  [warn] อ่าน manifest.json ไม่ได้ ({e}) — จะสแกนจาก data/extracted_text แทน")
 
+    txt_files = sorted(TEXT_DIR.glob("*.txt")) if TEXT_DIR.exists() else []
     chunker = SemanticChunker()
     all_chunks = []
-    for entry in manifest:
-        if not entry.get("downloaded"):
-            continue
 
-        pdf_path = DATA_DIR / entry["filename"]
-        txt_path = TEXT_DIR / f"{pdf_path.stem}.txt"
+    for txt_path in txt_files:
+        doc_id = txt_path.stem
+        entry = manifest_map.get(doc_id, {})
 
         metadata = DocumentMetadata(
-            document_id=pdf_path.stem,
-            title=entry.get("title", pdf_path.stem),
-            source=entry["filename"],
+            document_id=doc_id,
+            title=entry.get("title", doc_id),
+            source=entry.get("filename", f"{doc_id}.pdf"),
             publisher=entry.get("issuer"),
         )
 
-        if pdf_path.exists():
-            parser = PDFParser(str(pdf_path))
-            document = parser.parse(metadata)
-        elif txt_path.exists():
-            raw_text = txt_path.read_text(encoding="utf-8")
-            document = Document(
-                metadata=metadata,
-                raw_content=raw_text,
-            )
-        else:
-            print(f"  [skip] ไม่พบทั้ง {pdf_path} และ {txt_path}")
-            continue
+        raw_text = txt_path.read_text(encoding="utf-8")
+        document = Document(
+            metadata=metadata,
+            raw_content=raw_text,
+        )
 
         chunks = chunker.chunk_document(document)
-
         texts = [c.text for c in chunks]
         embeddings = embedder.embed_documents(texts)
         for chunk, emb in zip(chunks, embeddings):
             chunk.embedding = emb
+
         all_chunks.extend(chunks)
-        print(f"  [ok] {metadata.document_id} -> {len(chunks)} chunks")
+        print(f"  [ok] {doc_id} -> {len(chunks)} chunks")
 
     if all_chunks:
         store.upsert_chunks(all_chunks)
+    else:
+        print("  [warn] ไม่พบไฟล์ .txt ใน data/extracted_text/ เลย")
 
     generator = ComplianceAnswerGenerator()
     return embedder, store, generator
