@@ -48,8 +48,7 @@ def render_retrieved_chunks(chunks: list[dict]):
             st.markdown(payload.get("text", ""))
 
 
-st.title("⚖️ Compliance RAG Assistant — กฎเกณฑ์ ก.ล.ต.")
-st.caption("ระบบค้นหาและตอบคำถามด้าน Compliance พร้อม Citation อ้างอิงแหล่งที่มา และแดชบอร์ดผล Evaluation")
+st.title("⚖️ Compliance RAG Assistant ⚖️")
 
 with st.sidebar:
     st.header("ตั้งค่าการค้นหา")
@@ -66,9 +65,9 @@ with st.sidebar:
         st.info("ไม่พบไฟล์ manifest.json")
 
 tab_retrieval, tab_qa, tab_eval = st.tabs([
-    "🔍 ค้นหาบริบท (ไม่ใช้เครดิต API)",
-    "💬 ถาม-ตอบพร้อม Citation",
-    "📊 ผล Evaluation (83.3%)",
+    "🔍 ค้นหาบริบท",
+    "💬 ถาม-ตอบ",
+    "📊 ผล Evaluation",
 ])
 
 # --- Tab 1: ค้นหา Chunk จาก Qdrant โดยตรง (ฟรี ไม่เรียก LLM) ---
