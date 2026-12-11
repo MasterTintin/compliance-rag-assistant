@@ -2,11 +2,14 @@ import os
 import uuid
 from typing import List, Dict, Any, Optional
 
+from dotenv import load_dotenv
 from qdrant_client import QdrantClient
 from qdrant_client.http import models
 from qdrant_client.http.models import Distance, VectorParams, PointStruct
 
 from src.ingestion.schemas import DocumentChunk
+
+load_dotenv()
 
 
 class QdrantVectorStore:
@@ -27,12 +30,15 @@ class QdrantVectorStore:
             self.client = QdrantClient(
                 url=resolved_url,
                 api_key=resolved_api_key,
+                timeout=60,
+                prefer_grpc=False,
                 check_compatibility=False,
             )
         else:
             self.client = QdrantClient(
                 host=host,
                 port=port,
+                timeout=60,
                 check_compatibility=False,
             )
 
